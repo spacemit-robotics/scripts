@@ -20,6 +20,7 @@
   <system_depend>liblzma-dev</system_depend>
   <system_depend>xz-utils</system_depend>
   <system_depend>python3-numpy</system_depend>
+  <system_depend>python3-venv</system_depend>
 
   <export>
     <!-- Dependency anchor only. -->
