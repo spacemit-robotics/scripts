@@ -633,6 +633,8 @@ def prepare_python_env(root: pathlib.Path, case: TestCase, env: dict[str, str], 
     if not case.python_env:
         return env
 
+    ensure_test_toolchain_dependencies(env, log_file)
+
     py = python_env_spec(case)
     py_path = resolve_python_interpreter(py, env, log_file)
     py_version = python_version(py_path, env)

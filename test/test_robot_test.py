@@ -160,6 +160,58 @@ def test_robot_test_target_defaults_to_scheduled_output(tmp_path: Path) -> None:
     ]
 
 
+def test_python_env_installs_toolchain_deps_before_creating_venv(tmp_path: Path, monkeypatch) -> None:
+    run_tests = load_run_tests_module()
+    root = tmp_path / "sdk"
+    (root / "components" / "foo").mkdir(parents=True)
+    py_path = tmp_path / "python3"
+    py_path.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    case = run_tests.TestCase(
+        module="components/foo",
+        name="py-env",
+        description="python env",
+        category="functional",
+        scopes=["pr"],
+        timeout_s=60,
+        workdir="module",
+        command="true",
+        requires={},
+        python_env={"install": []},
+        allow_failure=False,
+        artifacts=[],
+    )
+    calls: list[str] = []
+
+    def fake_ensure_toolchain(env, log_file):
+        calls.append("toolchain")
+        return "identity"
+
+    def fake_resolve(spec, env, log_file):
+        calls.append("resolve")
+        return py_path
+
+    def fake_run_logged(argv, cwd, env, log_file, check=True):
+        rendered = " ".join(str(item) for item in argv)
+        calls.append(rendered)
+        if len(argv) >= 4 and argv[1:3] == ["-m", "venv"]:
+            venv_dir = Path(argv[3])
+            (venv_dir / "bin").mkdir(parents=True)
+            (venv_dir / "bin" / "python").write_text("#!/bin/sh\n", encoding="utf-8")
+
+    monkeypatch.setattr(run_tests, "ensure_test_toolchain_dependencies", fake_ensure_toolchain)
+    monkeypatch.setattr(run_tests, "resolve_python_interpreter", fake_resolve)
+    monkeypatch.setattr(run_tests, "python_version", lambda python_path, env: "Python 3.14.4")
+    monkeypatch.setattr(run_tests, "run_logged", fake_run_logged)
+
+    with (tmp_path / "run.log").open("w", encoding="utf-8") as log_file:
+        new_env = run_tests.prepare_python_env(root, case, {"PATH": ""}, log_file)
+
+    assert calls[:2] == ["toolchain", "resolve"]
+    assert any("-m venv" in call for call in calls)
+    assert "VIRTUAL_ENV" in new_env
+
+
 def test_run_tests_installs_missing_toolchain_dependencies(tmp_path: Path, monkeypatch) -> None:
     run_tests = load_run_tests_module()
     package_xml = tmp_path / "package.xml"
